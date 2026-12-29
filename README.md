@@ -24,9 +24,9 @@ Für Installationen mit separatem HACS
 
 ### Fernbedienung und Eingänge
 
-Nach dem Neustart findest du **Pioneer VSX-527** in der Seitenleiste unter `/pioneer-vsx527`. Das Panel zeigt den aktiven Eingang, ein Dropdown zum Wechseln und die Lautstärke auf der Geräteskala. Auch auf der Geräteseite gibt es ein eigenes Dropdown **Eingang**.
+Öffne unter **Einstellungen → Geräte & Dienste → Pioneer VSX-527** die Geräteseite. Unter **Steuerung** zeigt das Dropdown **Eingang** die aktive Quelle an. Dort kannst du auch den Eingang wechseln, die Lautstärke regeln und die Klangtasten bedienen.
 
-Mit **Umbenennen** kannst du für jeden der 14 Eingänge einen eindeutigen Namen mit bis zu 40 Zeichen speichern. Wenn du etwa DVD in Konsole umbenennst, zeigt das Panel **Konsole** und im Dropdown **Konsole · DVD**. Der Rücksetzpfeil stellt den ursprünglichen Namen wieder her. Die Bezeichnungen werden in Home Assistant gespeichert. Die ursprünglichen Eingangsnamen bleiben für `media_player.select_source` gültig.
+Unter **Konfiguration** kannst du für jeden der 14 Eingänge einen eindeutigen Namen mit bis zu 40 Zeichen speichern. Trägst du etwa bei DVD den Namen „Konsole“ ein, erscheint „Konsole“ im Dropdown. Um den Namen zurückzusetzen, trägst du wieder DVD ein. Die Bezeichnungen werden in Home Assistant gespeichert. Die ursprünglichen Eingangsnamen bleiben für `media_player.select_source` gültig.
 
 ### Klangtasten
 
@@ -38,11 +38,11 @@ Die drei Tasten entsprechen den Modusgruppen der [Pioneer ControlApp](https://jp
 | Standard / ALC | `0010SR` | Music |
 | Auto / Direct | `0005SR` | Direct |
 
-Erneutes Drücken kann innerhalb der Gruppe weiterschalten. Welche Modi verfügbar sind, hängt vom Audiosignal ab. Das Panel meldet den Tastendruck. Den aktuellen Untermodus kann es nicht zuverlässig auslesen. Die Tasten stehen auch für Automationen als `button`-Entitäten bereit.
+Erneutes Drücken kann innerhalb der Gruppe weiterschalten. Welche Modi verfügbar sind, hängt vom Audiosignal ab. Der Receiver zeigt den aktiven Modus am Frontdisplay an. Über das Netzwerk lässt sich dieser nicht zuverlässig auslesen. Die Tasten stehen auch für Automationen als `button`-Entitäten bereit.
 
-### Weitere Tasten im Testbereich
+### Weitere Fernbedienungsbefehle
 
-Unter **Weitere Fernbedienungstasten testen** erscheinen je nach Eingang Navigation, Wiedergabe, Tuner oder Adapterfunktionen. Diese Befehle aus dem [Pioneer-Protokoll](https://github.com/crowbarz/aiopioneer) sind für den VSX-527 **nicht am Gerät verifiziert**. Eine gesendete Taste garantiert keine Wirkung. Die Fernbedienungsentität unterstützt `remote.send_command` mit einem einzelnen Schlüssel aus dem Attribut `vsx527_keys`. Die Integration prüft den aktuellen Eingang vor dem Senden.
+Die Fernbedienungsentität unterstützt `remote.send_command` mit einem einzelnen Schlüssel aus dem Attribut `vsx527_keys`. Die Integration prüft den aktuellen Eingang vor dem Senden. Die zusätzlichen Befehle für Navigation, Wiedergabe, Tuner und Adapter aus dem [Pioneer-Protokoll](https://github.com/crowbarz/aiopioneer) sind für den VSX-527 **nicht am Gerät verifiziert**.
 
 ### Lautstärke
 
