@@ -4,6 +4,11 @@
 
 Steuere die Hauptzone des Pioneer VSX-527 direkt im lokalen Netzwerk. Eine Media-Player-Entität bündelt Eingänge, Lautstärke, Stummschaltung und Ein/Aus. Änderungen per Fernbedienung werden alle zehn Sekunden abgefragt. Für die Einrichtung ist kein YAML erforderlich.
 
+> [!IMPORTANT]
+> **Die Lautstärke ändert sich schrittweise.** Wenn du den Regler verschiebst, braucht der VSX-527 je nach Abstand zum Zielwert einige Sekunden. Das ist normal und gilt auch für Automationen.
+>
+> Von **20 auf 40** am Receiver sind es **20 einzelne Schritte**. Die Integration wartet zwischen den Befehlen mindestens 120 Millisekunden und prüft jeden Schritt. Plane für dieses Beispiel etwa **2,4 Sekunden** plus Zeit für die Statusabfrage und mögliche Verzögerungen ein.
+
 ## Installation über den Marketplace oder HACS
 
 Im Home Assistant Marketplace unter **Einstellungen → Marketplace → Über Link hinzufügen** die Adresse `https://github.com/NeMeSiStm/ha-pioneer-vsx527` eintragen. **Installieren** wählen und den Receiver im Einrichtungsdialog hinzufügen. Nach einem Update Home Assistant neu starten.
@@ -19,7 +24,7 @@ Für Installationen mit separatem HACS
 
 Öffne den Media Player und wähle bei eingeschaltetem Receiver die Quelle aus. Zum Testen zuerst einen Schritt leiser stellen. Ab Version 1.0.1 entsprechen 50 % dem Anzeigewert 40 auf der Skala von 0 bis 80. Prüfe feste Prozentwerte in bestehenden Automationen nach dem Update.
 
-Der VSX-527 quittiert den absoluten Befehl `079VL` mit `R`, ohne die Lautstärke zu ändern. Der Regler verwendet daher bestätigte Einzelschritte wie die Fernbedienung. Große Änderungen können einige Sekunden dauern. Bleibt die Bestätigung aus, liest die Integration die Lautstärke erneut und stoppt bei einer unerwarteten Antwort.
+Beim Test am VSX-527 blieb die Lautstärke nach dem direkten Netzwerkbefehl `079VL` unverändert. Der Receiver antwortete mit `R`. Deshalb verwendet der Regler die Befehle `VU` (lauter) und `VD` (leiser). Bleibt die Bestätigung aus, liest die Integration die Lautstärke erneut und stoppt bei einer unerwarteten Antwort.
 
 Die [optionale Dashboard-Karte](examples/dashboard.yaml) kombiniert Quellenwahl, Lautstärketasten und Schieberegler. Kopiere sie in eine manuelle Karte und passe die Entitäts-ID an. Bei älteren Frontends kannst du die Standardkarte „Mediensteuerung“ verwenden.
 
