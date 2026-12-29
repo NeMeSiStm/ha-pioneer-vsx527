@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Pioneer VSX-527 verbinden",
+        "description": "Gib die lokale IPv4-Adresse des Receivers ein. Schalte ihn zur Einrichtung ein oder aktiviere Network Standby.",
+        "data": {
+          "host": "IP-Adresse",
+          "port": "TCP-Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Keine gültige Antwort. Prüfe IP-Adresse, Port und Stromversorgung. Schließe andere Steuer-Apps.",
+      "invalid_host": "Gib eine gültige IPv4-Adresse ein."
+    },
+    "abort": {
+      "already_configured": "Dieser Receiver ist bereits eingerichtet."
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "Der Receiver hat die Änderung nicht bestätigt. Prüfe den Zustand am Gerät und die Netzwerkverbindung."
+    }
+  }
+}

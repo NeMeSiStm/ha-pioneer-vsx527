@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Pioneer VSX-527",
+        "description": "Enter the receiver's local IPv4 address. Turn it on for setup or enable Network Standby.",
+        "data": {
+          "host": "IP address",
+          "port": "TCP port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No valid response. Check the IP address, port and power. Close other control apps.",
+      "invalid_host": "Enter a valid IPv4 address."
+    },
+    "abort": {
+      "already_configured": "This receiver is already configured."
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "The receiver did not confirm the change. Check the front panel and network connection."
+    }
+  }
+}

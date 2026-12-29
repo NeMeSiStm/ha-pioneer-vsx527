@@ -1,0 +1,12 @@
+type: tile
+entity: media_player.pioneer_vsx_527
+name: Pioneer VSX-527
+icon: mdi:audio-video
+features:
+  - type: media-player-source
+  - type: media-player-playback
+    controls:
+      - volume_down
+      - volume_mute
+      - volume_up
+  - type: media-player-volume-slider
