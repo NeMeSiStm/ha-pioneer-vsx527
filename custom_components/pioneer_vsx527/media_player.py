@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from . import DOMAIN
-from .receiver import MAX_VOLUME, SOURCES, Receiver, ReceiverError
+from .receiver import MAX_VOLUME, SOURCES, Receiver, ReceiverError, display_volume
 
 SCAN_INTERVAL = timedelta(seconds=10)
 _LOGGER = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ class PioneerPlayer(MediaPlayerEntity):
         self._attr_state = MediaPlayerState.ON if data.power else MediaPlayerState.OFF
         self._attr_source = data.source
         self._attr_volume_level = (
-            data.volume / MAX_VOLUME if data.volume is not None else None
+            display_volume(data.volume) / MAX_VOLUME if data.volume is not None else None
         )
         self._attr_is_volume_muted = data.muted
 

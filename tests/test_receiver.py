@@ -15,7 +15,8 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         self.commands = []
         self.on = True
         self.source = "05"
-        self.volume = 80
+        self.volume = 81
+        self.echo_step = True
         self.muted = False
         self.ignore = False
         self.server = await asyncio.start_server(self.handle, "127.0.0.1", 0)
@@ -49,9 +50,13 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
                     elif cmd in ("MO", "MF"):
                         self.muted = cmd == "MO"
                     elif cmd in ("VU", "VD"):
-                        self.volume += 1 if cmd == "VU" else -1
+                        self.volume += 2 if cmd == "VU" else -2
+                        if self.echo_step:
+                            writer.write(f"VOL{self.volume:03}\r\n".encode())
+                            await writer.drain()
                     elif cmd.endswith("VL"):
-                        self.volume = int(cmd[:3])
+                        writer.write(b"R\r\n")
+                        await writer.drain()
                     elif cmd.endswith("FN"):
                         self.source = cmd[:2]
         except (asyncio.IncompleteReadError, ConnectionError):
@@ -62,7 +67,7 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
                 await writer.wait_closed()
 
     async def test_poll_with_noise_and_fragmentation(self):
-        self.assertEqual(await self.client.status(), Status(True, "TV", 80, False))
+        self.assertEqual(await self.client.status(), Status(True, "TV", 81, False))
 
     async def test_standby(self):
         self.on = False
@@ -84,10 +89,47 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.client.mute(False)).muted)
 
     async def test_volume(self):
-        self.assertEqual((await self.client.set_volume(0.4)).volume, 74)
-        self.assertIn("074VL", self.commands)
+        self.assertEqual((await self.client.set_volume(0.4)).volume, 65)
+        self.assertEqual(self.commands.count("VD"), 8)
+        self.assertFalse(any(cmd.endswith("VL") for cmd in self.commands))
         first, second = await asyncio.gather(self.client.step(False), self.client.step(True))
-        self.assertEqual((first.volume, second.volume), (73, 74))
+        self.assertEqual((first.volume, second.volume), (63, 65))
+
+    async def test_real_slider_roundtrip(self):
+        self.assertEqual((await self.client.set_volume(39 / 80)).volume, 79)
+        self.assertEqual((await self.client.set_volume(0.5)).volume, 81)
+        self.assertEqual((await self.client.set_volume(0.5)).volume, 81)
+        self.assertEqual([x for x in self.commands if x[0] != "?"], ["VD", "VU"])
+
+    async def test_lost_step_feedback(self):
+        self.echo_step = False
+        self.assertEqual((await self.client.set_volume(39 / 80)).volume, 79)
+        self.assertEqual(self.commands.count("VD"), 1)
+        self.assertEqual(self.commands[-1], "?V")
+
+    async def test_new_slider_request_cancels_old_target(self):
+        task = asyncio.create_task(self.client.set_volume(1))
+        async with asyncio.timeout(4):
+            while "VU" not in self.commands:
+                await asyncio.sleep(.01)
+        result = await self.client.set_volume(0.5)
+        await task
+        self.assertEqual(result.volume, 81)
+        self.assertLessEqual(self.commands.count("VU"), 2)
+
+    async def test_slider_stops_on_missing_change(self):
+        self.ignore = True
+        with self.assertRaises(ReceiverError):
+            await self.client.set_volume(1)
+        self.assertEqual(self.commands.count("VU"), 1)
+
+    async def test_slider_endpoints(self):
+        self.volume = 159
+        self.assertEqual((await self.client.set_volume(1)).volume, 161)
+        self.volume = 3
+        self.assertEqual((await self.client.set_volume(0)).volume, 1)
+        self.assertEqual(self.commands.count("VU"), 1)
+        self.assertEqual(self.commands.count("VD"), 1)
 
     async def test_no_blind_retry(self):
         self.ignore = True

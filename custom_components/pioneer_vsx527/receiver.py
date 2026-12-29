@@ -2,11 +2,19 @@
 
 import asyncio
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 DEFAULT_PORT = 8102
-MAX_VOLUME = 185
+# Front display 40 = VOL081. One press changes the protocol value by two.
+MAX_VOLUME = 80
+
+
+def display_volume(raw: int) -> int:
+    """Translate receiver feedback to the front-panel scale."""
+    return min(MAX_VOLUME, raw // 2)
+
+
 SOURCES = {
     "TV": "05",
     "BD": "25",
@@ -54,10 +62,10 @@ class _Session:
         await self.writer.drain()
         self.last_send = loop.time()
 
-    async def query(self, command, pattern):
+    async def query(self, command, pattern, timeout=1.3):
         await self.send(command)
         try:
-            async with asyncio.timeout(1.3):
+            async with asyncio.timeout(timeout):
                 while True:
                     line = await self.reader.readline()
                     if not line:
@@ -67,6 +75,17 @@ class _Session:
                         return match[1].decode("ascii")
         except (TimeoutError, ValueError):
             return None
+
+    async def volume_step(self, before, up):
+        """Send exactly one key press, using ?V only to recover missing feedback."""
+        direction = 1 if up else -1
+        expected = display_volume(before) + direction
+        response = await self.query("VU" if up else "VD", rb"VOL(\d{3})", 0.6)
+        if response is None or display_volume(int(response)) != expected:
+            response = await self.query("?V", rb"VOL(\d{3})")
+        if response is None or display_volume(int(response)) != expected:
+            raise ReceiverError("Volume step not confirmed")
+        return int(response)
 
     async def power(self):
         value = await self.query("?P", rb"PWR([012])")
@@ -83,7 +102,7 @@ class _Session:
         return Status(
             True,
             INPUTS.get(source, f"FN{source}") if source else None,
-            int(volume) if volume and int(volume) <= MAX_VOLUME else None,
+            int(volume) if volume and int(volume) <= 185 else None,
             muted == "0" if muted else None,
         )
 
@@ -95,13 +114,22 @@ class Receiver:
         self.host = host
         self.port = port
         self._lock = asyncio.Lock()
+        self._slider_request = 0
 
     @asynccontextmanager
     async def _session(self):
-        async with self._lock, asyncio.timeout(15):
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(self.host, self.port), timeout=3
-            )
+        async with self._lock, asyncio.timeout(25):
+            # A recently closed session can briefly occupy the AVR's TCP port.
+            for attempt in range(2):
+                try:
+                    reader, writer = await asyncio.wait_for(
+                        asyncio.open_connection(self.host, self.port), timeout=3
+                    )
+                    break
+                except OSError:
+                    if attempt:
+                        raise
+                    await asyncio.sleep(0.3)
             try:
                 yield _Session(reader, writer)
             finally:
@@ -148,22 +176,30 @@ class Receiver:
     async def set_volume(self, level):
         if not 0 <= level <= 1:
             raise ReceiverError("Volume must be between 0 and 1")
+        # This model replies "R" to absolute VL commands. Use the same
+        # confirmed key presses as the remote, stopping for a newer target.
+        self._slider_request += 1
+        request = self._slider_request
         target = round(level * MAX_VOLUME)
-        return await self._change(f"{target:03}VL", lambda s: s.volume == target)
+        return await self._volume(target=target, request=request)
 
     async def step(self, up):
+        self._slider_request += 1
+        return await self._volume(up=up)
+
+    async def _volume(self, *, target=None, request=None, up=None):
         async with self._session() as session:
-            if not await session.power():
-                raise ReceiverError("Receiver reports standby")
-            before = await session.query("?V", rb"VOL(\d{3})")
-            if before is None:
-                raise ReceiverError("Current volume unknown")
-            await session.send("VU" if up else "VD")
-            await asyncio.sleep(0.18)
             state = await session.read()
-            if state.volume is None or (
-                state.volume == int(before)
-                and state.volume != (MAX_VOLUME if up else 0)
-            ):
-                raise ReceiverError("Volume step not confirmed")
-            return state
+            if not state.power:
+                raise ReceiverError("Receiver reports standby")
+            raw = state.volume
+            if raw is None:
+                raise ReceiverError("Current volume unknown")
+            current = display_volume(raw)
+            if target is None:
+                target = min(MAX_VOLUME, max(0, current + (1 if up else -1)))
+            for _ in range(abs(target - current)):
+                if request is not None and request != self._slider_request:
+                    break
+                raw = await session.volume_step(raw, target > current)
+            return replace(state, volume=raw)
