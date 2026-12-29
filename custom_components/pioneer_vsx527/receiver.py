@@ -33,6 +33,7 @@ SOURCES = {
 }
 INPUTS = {code: name for name, code in SOURCES.items()}
 INPUTS["46"] = "AirPlay"  # Selected by streaming to the receiver.
+INPUTS["47"] = "DMR"
 
 
 class ReceiverError(Exception):
@@ -140,6 +141,23 @@ class Receiver:
     async def status(self):
         async with self._session() as session:
             return await session.read()
+
+    async def press(self, key):
+        """Only send predefined keys appropriate for the actual input."""
+        from .controls import keys_for
+
+        async with self._session() as session:
+            state = await session.read()
+            keys = keys_for(state.source)
+            if not state.power or key not in keys:
+                raise ReceiverError("Key unavailable on this input")
+            reply = await session.query(
+                keys[key], rb"(R|E\d+|(?:SR|LM|NW|IP|BT|TN|PR|FR)\w*)", 0.6
+            )
+            if reply and (reply == "R" or reply.startswith("E")):
+                raise ReceiverError("Key rejected")
+            # Mode keys on the VSX-527 are silent. Never infer the active mode.
+            return state
 
     async def power(self, on):
         async with self._session() as session:

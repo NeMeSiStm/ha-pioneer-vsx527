@@ -4,10 +4,15 @@ import asyncio
 from contextlib import suppress
 from pathlib import Path
 import sys
+from types import ModuleType
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/pioneer_vsx527"))
-from receiver import Receiver, ReceiverError, Status
+# Import just the protocol layer without importing Home Assistant's entry point.
+pkg = ModuleType("test_vsx_client")
+pkg.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components/pioneer_vsx527")]
+sys.modules[pkg.__name__] = pkg
+from test_vsx_client.receiver import Receiver, ReceiverError, Status
+from test_vsx_client.controls import keys_for, rename
 
 
 class ReceiverTest(unittest.IsolatedAsyncioTestCase):
@@ -19,6 +24,7 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         self.echo_step = True
         self.muted = False
         self.ignore = False
+        self.reject = False
         self.server = await asyncio.start_server(self.handle, "127.0.0.1", 0)
         self.client = Receiver("127.0.0.1", self.server.sockets[0].getsockname()[1])
 
@@ -45,7 +51,10 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
                     writer.write(reply[2:].encode() + b"\r\n")
                     await writer.drain()
                 elif not self.ignore:
-                    if cmd in ("PO", "PF"):
+                    if self.reject:
+                        writer.write(b"R\r\n")
+                        await writer.drain()
+                    elif cmd in ("PO", "PF"):
                         self.on = cmd == "PO"
                     elif cmd in ("MO", "MF"):
                         self.muted = cmd == "MO"
@@ -152,3 +161,32 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         await self.server.wait_closed()
         with self.assertRaises(OSError):
             await self.client.status()
+
+    async def test_confirmed_mode_group_keys(self):
+        for key, command in (("Advanced Surround", "0100SR"),
+                             ("Standard / ALC", "0010SR"), ("Auto / Direct", "0005SR")):
+            result = await self.client.press(key)
+            self.assertEqual(self.commands[-1], command)
+            self.assertEqual(result.source, "TV")
+        self.reject = True
+        with self.assertRaises(ReceiverError):
+            await self.client.press("status")
+
+    async def test_remote_rejects_wrong_input_or_raw_command(self):
+        for key in ["0100SR", "PF", "play", "up\rPF"]:
+            with self.assertRaises(ReceiverError):
+                await self.client.press(key)
+        self.assertTrue(all(c.startswith("?") for c in self.commands))
+        self.assertEqual(keys_for("iPod/USB")["play"], "00IP")
+        self.assertEqual(keys_for("MEDIA SERVER")["play"], "10NW")
+        self.assertEqual(keys_for("ADAPTER")["play"], "10BT")
+        self.assertEqual(keys_for("TUNER")["preset_next"], "TPI")
+
+    def test_aliases_do_not_hide_original_inputs(self):
+        saved = rename({}, "DVD", "  Konsole  ")
+        self.assertEqual(saved, {"DVD": "Konsole"})
+        for conflicting in ["Konsole", "konsole", "DVD", "AirPlay", "a" * 41]:
+            with self.assertRaises(ValueError):
+                rename(saved, "TV", conflicting)
+        self.assertEqual(rename(saved, "DVD", ""), {})
+        self.assertEqual(saved, {"DVD": "Konsole"})

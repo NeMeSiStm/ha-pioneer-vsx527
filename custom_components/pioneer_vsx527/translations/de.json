@@ -21,6 +21,21 @@
   "exceptions": {
     "command_failed": {
       "message": "Der Receiver hat die Änderung nicht bestätigt. Prüfe den Zustand am Gerät und die Netzwerkverbindung."
+    },
+    "invalid_name": {
+      "message": "Dieser Name ist bereits belegt oder ungültig. Verwende einen eindeutigen Namen mit bis zu 40 Zeichen."
+    }
+  },
+  "entity": {
+    "select": {
+      "input": {
+        "name": "Eingang"
+      }
+    },
+    "remote": {
+      "test_keys": {
+        "name": "Fernbedienung"
+      }
     }
   }
 }

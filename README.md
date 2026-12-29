@@ -22,11 +22,37 @@ Für Installationen mit separatem HACS
 
 ## Bedienung
 
+### Fernbedienung und Eingänge
+
+Nach dem Neustart findest du **Pioneer VSX-527** in der Seitenleiste unter `/pioneer-vsx527`. Das Panel zeigt den aktiven Eingang, ein Dropdown zum Wechseln und die Lautstärke auf der Geräteskala. Auch auf der Geräteseite gibt es ein eigenes Dropdown **Eingang**.
+
+Mit **Umbenennen** kannst du für jeden der 14 Eingänge einen eindeutigen Namen mit bis zu 40 Zeichen speichern. Wenn du etwa DVD in Konsole umbenennst, zeigt das Panel **Konsole** und im Dropdown **Konsole · DVD**. Der Rücksetzpfeil stellt den ursprünglichen Namen wieder her. Die Bezeichnungen werden in Home Assistant gespeichert. Die ursprünglichen Eingangsnamen bleiben für `media_player.select_source` gültig.
+
+### Klangtasten
+
+Die drei Tasten entsprechen den Modusgruppen der [Pioneer ControlApp](https://jpn.pioneer/ja/support/soft/iapp_controlapp/en.html). Am VSX-527 wurden folgende Wechsel am Frontdisplay beobachtet.
+
+| Taste | Befehl | Beobachtete Anzeige |
+| --- | --- | --- |
+| Advanced Surround | `0100SR` | Game |
+| Standard / ALC | `0010SR` | Music |
+| Auto / Direct | `0005SR` | Direct |
+
+Erneutes Drücken kann innerhalb der Gruppe weiterschalten. Welche Modi verfügbar sind, hängt vom Audiosignal ab. Das Panel meldet den Tastendruck. Den aktuellen Untermodus kann es nicht zuverlässig auslesen. Die Tasten stehen auch für Automationen als `button`-Entitäten bereit.
+
+### Weitere Tasten im Testbereich
+
+Unter **Weitere Fernbedienungstasten testen** erscheinen je nach Eingang Navigation, Wiedergabe, Tuner oder Adapterfunktionen. Diese Befehle aus dem [Pioneer-Protokoll](https://github.com/crowbarz/aiopioneer) sind für den VSX-527 **nicht am Gerät verifiziert**. Eine gesendete Taste garantiert keine Wirkung. Die Fernbedienungsentität unterstützt `remote.send_command` mit einem einzelnen Schlüssel aus dem Attribut `vsx527_keys`. Die Integration prüft den aktuellen Eingang vor dem Senden.
+
+### Lautstärke
+
 Öffne den Media Player und wähle bei eingeschaltetem Receiver die Quelle aus. Zum Testen zuerst einen Schritt leiser stellen. Ab Version 1.0.1 entsprechen 50 % dem Anzeigewert 40 auf der Skala von 0 bis 80. Prüfe feste Prozentwerte in bestehenden Automationen nach dem Update.
 
 Beim Test am VSX-527 blieb die Lautstärke nach dem direkten Netzwerkbefehl `079VL` unverändert. Der Receiver antwortete mit `R`. Deshalb verwendet der Regler die Befehle `VU` (lauter) und `VD` (leiser). Bleibt die Bestätigung aus, liest die Integration die Lautstärke erneut und stoppt bei einer unerwarteten Antwort.
 
 Die [optionale Dashboard-Karte](examples/dashboard.yaml) kombiniert Quellenwahl, Lautstärketasten und Schieberegler. Kopiere sie in eine manuelle Karte und passe die Entitäts-ID an. Bei älteren Frontends kannst du die Standardkarte „Mediensteuerung“ verwenden.
+
+### Automationen
 
 Beispiel für **Entwicklerwerkzeuge → Aktionen**
 
@@ -43,6 +69,7 @@ Die Quellenliste verwendet feste Pioneer-Codes. Einige Eingänge erfordern Zubeh
 ## Wenn der Status nicht stimmt
 
 - Schließe andere Steuer-Apps und vermeide eine parallele Einrichtung desselben Geräts über die eingebaute Pioneer-Integration.
+- Alle Entitäten teilen sich eine Statusabfrage. Wenn nach einer erfolgreichen Abfrage eine einzelne Verbindung scheitert, bleibt der letzte Stand bis zur nächsten Abfrage sichtbar. Bei einem zweiten Ausfall meldet die Integration den Receiver als nicht verfügbar.
 - Prüfe bei Bedarf **Home Menu → Network Standby → ON** am Receiver. Die Erreichbarkeit im Standby hängt von der Firmware und den Geräteeinstellungen ab.
 - Meldet das Netzwerk Standby, obwohl das Frontdisplay aktiv ist, prüfe die IP-Adresse und starte den Receiver neu. Im Standby fragt die Integration nur den Betriebszustand ab.
 - Bei einer fehlenden Bestätigung wird eine Fehlermeldung angezeigt. Lautstärkeschritte werden nicht automatisch wiederholt.

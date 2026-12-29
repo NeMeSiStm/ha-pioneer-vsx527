@@ -21,6 +21,21 @@
   "exceptions": {
     "command_failed": {
       "message": "The receiver did not confirm the change. Check the front panel and network connection."
+    },
+    "invalid_name": {
+      "message": "Use a unique, printable name with at most 40 characters."
+    }
+  },
+  "entity": {
+    "select": {
+      "input": {
+        "name": "Input"
+      }
+    },
+    "remote": {
+      "test_keys": {
+        "name": "Remote"
+      }
     }
   }
 }
