@@ -70,6 +70,7 @@ Die Quellenliste verwendet feste Pioneer-Codes. Einige Eingänge erfordern Zubeh
 
 - Schließe andere Steuer-Apps und vermeide eine parallele Einrichtung desselben Geräts über die eingebaute Pioneer-Integration.
 - Alle Entitäten teilen sich eine Statusabfrage. Wenn nach einer erfolgreichen Abfrage eine einzelne Verbindung scheitert, bleibt der letzte Stand bis zur nächsten Abfrage sichtbar. Bei einem zweiten Ausfall meldet die Integration den Receiver als nicht verfügbar.
+- War der Receiver ganz aus dem Netz, wartet die Integration nach seiner Rückkehr 45 Sekunden mit der Verbindung. So lange erscheint er als nicht verfügbar. Verbindungen während des Hochfahrens stehen im Verdacht, den Netzwerkteil so zu stören, dass er Abfragen beantwortet, aber alle Befehle ignoriert. Tritt das auf, hilft Aus- und Einschalten über die Fernbedienung oder kurzes Trennen vom Strom.
 - Prüfe bei Bedarf **Home Menu → Network Standby → ON** am Receiver. Die Erreichbarkeit im Standby hängt von der Firmware und den Geräteeinstellungen ab.
 - Meldet das Netzwerk Standby, obwohl das Frontdisplay aktiv ist, prüfe die IP-Adresse und starte den Receiver neu. Im Standby fragt die Integration nur den Betriebszustand ab.
 - Bei einer fehlenden Bestätigung wird eine Fehlermeldung angezeigt. Lautstärkeschritte werden nicht automatisch wiederholt.

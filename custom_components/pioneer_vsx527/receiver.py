@@ -6,6 +6,11 @@ from dataclasses import dataclass, replace
 import re
 
 DEFAULT_PORT = 8102
+# The AVR's web server tells us it is on the network without touching the control port.
+PROBE_PORT = 80
+# Control connections while the network module starts are suspected to leave it answering
+# queries while ignoring every command, so leave it alone for this long.
+BOOT_GRACE = 45
 # Front display 40 = VOL081. One press changes the protocol value by two.
 MAX_VOLUME = 80
 
@@ -111,15 +116,54 @@ class _Session:
 class Receiver:
     """Serialize polling and controls. Never repeat a relative volume command."""
 
-    def __init__(self, host, port=DEFAULT_PORT):
+    def __init__(self, host, port=DEFAULT_PORT, boot_grace=BOOT_GRACE):
         self.host = host
         self.port = port
+        self.boot_grace = boot_grace
+        self._away = False
+        self._back_since = None
         self._lock = asyncio.Lock()
         self._slider_request = 0
+
+    async def _reachable(self):
+        """A refused connection also proves that the host is on the network."""
+        try:
+            _, writer = await asyncio.wait_for(
+                asyncio.open_connection(self.host, PROBE_PORT), timeout=3
+            )
+        except ConnectionRefusedError:
+            return True
+        except OSError:
+            return False
+        writer.close()
+        with suppress(OSError):
+            await writer.wait_closed()
+        return True
+
+    async def _wait_for_boot(self):
+        """After an outage, keep off the control port until the AVR has settled."""
+        if not self._away:
+            return
+        if not await self._reachable():
+            self._back_since = None
+            raise ReceiverError("Receiver is off the network")
+        now = asyncio.get_running_loop().time()
+        if self._back_since is None:
+            self._back_since = now
+        if now - self._back_since < self.boot_grace:
+            raise ReceiverError("Receiver is starting")
+        self._away = False
+
+    async def _note_outage(self, err):
+        """A busy control port is no outage, a missing host or service is."""
+        if isinstance(err, ConnectionRefusedError) or not await self._reachable():
+            self._away = True
+            self._back_since = None
 
     @asynccontextmanager
     async def _session(self):
         async with self._lock, asyncio.timeout(25):
+            await self._wait_for_boot()
             # A recently closed session can briefly occupy the AVR's TCP port.
             for attempt in range(2):
                 try:
@@ -127,8 +171,9 @@ class Receiver:
                         asyncio.open_connection(self.host, self.port), timeout=3
                     )
                     break
-                except OSError:
+                except OSError as err:
                     if attempt:
+                        await self._note_outage(err)
                         raise
                     await asyncio.sleep(0.3)
             try:

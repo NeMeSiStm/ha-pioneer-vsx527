@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 from types import ModuleType
 import unittest
+from unittest.mock import AsyncMock
 
 # Import just the protocol layer without importing Home Assistant's entry point.
 pkg = ModuleType("test_vsx_client")
@@ -161,6 +162,49 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         await self.server.wait_closed()
         with self.assertRaises(OSError):
             await self.client.status()
+
+    async def test_boot_grace_keeps_off_control_port(self):
+        self.client.boot_grace = 0.3
+        self.client._away = True
+        self.client._reachable = AsyncMock(return_value=False)
+        with self.assertRaises(ReceiverError):
+            await self.client.status()
+        self.client._reachable.return_value = True
+        for action in (self.client.status(), self.client.step(True), self.client.power(True)):
+            with self.assertRaises(ReceiverError):
+                await action
+        self.assertFalse(self.commands)
+        await asyncio.sleep(0.35)
+        self.assertEqual(await self.client.status(), Status(True, "TV", 81, False))
+        self.assertEqual((await self.client.step(True)).volume, 83)
+
+    async def test_boot_grace_restarts_when_receiver_drops_again(self):
+        self.client.boot_grace = 0.3
+        self.client._away = True
+        self.client._reachable = AsyncMock(side_effect=[True, False, True])
+        for _ in range(3):
+            with self.assertRaises(ReceiverError):
+                await self.client.status()
+            await asyncio.sleep(0.2)
+        self.assertFalse(self.commands)
+
+    async def test_only_a_real_outage_starts_boot_grace(self):
+        self.client._reachable = AsyncMock(return_value=True)
+        await self.client._note_outage(TimeoutError())
+        self.assertFalse(self.client._away)
+        await self.client._note_outage(ConnectionRefusedError())
+        self.assertTrue(self.client._away)
+        self.client._away = False
+        self.client._reachable.return_value = False
+        await self.client._note_outage(TimeoutError())
+        self.assertTrue(self.client._away)
+
+    async def test_failed_connection_is_noticed(self):
+        self.server.close()
+        await self.server.wait_closed()
+        with self.assertRaises(OSError):
+            await self.client.status()
+        self.assertTrue(self.client._away)
 
     async def test_confirmed_mode_group_keys(self):
         for key, command in (("Advanced Surround", "0100SR"),
