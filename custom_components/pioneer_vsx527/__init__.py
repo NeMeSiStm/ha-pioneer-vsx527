@@ -20,5 +20,8 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
-    """Unload the native receiver entities."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Unload the native receiver entities and close the connection."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.client.aclose()
+    return unloaded

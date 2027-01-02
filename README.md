@@ -2,7 +2,7 @@
 
 <p><img src="custom_components/pioneer_vsx527/brand/icon.png" alt="AV-Receiver" width="88"></p>
 
-Steuere die Hauptzone des Pioneer VSX-527 direkt im lokalen Netzwerk. Eine Media-Player-Entität bündelt Eingänge, Lautstärke, Stummschaltung und Ein/Aus. Änderungen per Fernbedienung werden alle zehn Sekunden abgefragt. Für die Einrichtung ist kein YAML erforderlich.
+Steuere die Hauptzone des Pioneer VSX-527 direkt im lokalen Netzwerk. Eine Media-Player-Entität bündelt Eingänge, Lautstärke, Stummschaltung und Ein/Aus. Änderungen per Fernbedienung werden alle zehn Sekunden über eine dauerhaft offene Verbindung abgefragt. Der VSX-527 lässt nur eine Steuerverbindung auf Port 8102 zu, andere Steuer-Apps können ihn deshalb nicht gleichzeitig nutzen. Für die Einrichtung ist kein YAML erforderlich.
 
 > [!IMPORTANT]
 > **Die Lautstärke ändert sich schrittweise.** Wenn du den Regler verschiebst, braucht der VSX-527 je nach Abstand zum Zielwert einige Sekunden. Das ist normal und gilt auch für Automationen.

@@ -26,14 +26,17 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         self.muted = False
         self.ignore = False
         self.reject = False
+        self.connections = 0
         self.server = await asyncio.start_server(self.handle, "127.0.0.1", 0)
         self.client = Receiver("127.0.0.1", self.server.sockets[0].getsockname()[1])
 
     async def asyncTearDown(self):
+        await self.client.aclose()
         self.server.close()
         await self.server.wait_closed()
 
     async def handle(self, reader, writer):
+        self.connections += 1
         try:
             while True:
                 data = await reader.readuntil(b"\r")
@@ -205,6 +208,28 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(OSError):
             await self.client.status()
         self.assertTrue(self.client._away)
+
+    async def test_connection_is_reused_across_calls(self):
+        await self.client.status()
+        await self.client.status()
+        await self.client.step(True)
+        self.assertEqual(self.connections, 1)
+
+    async def test_reconnects_after_a_dropped_link(self):
+        self.client._reachable = AsyncMock(return_value=True)
+        await self.client.status()
+        await self.client._live.aclose()
+        with self.assertRaises(OSError):
+            await self.client.status()
+        self.assertEqual(await self.client.status(), Status(True, "TV", 81, False))
+        self.assertEqual(self.connections, 2)
+
+    async def test_aclose_releases_the_connection(self):
+        await self.client.status()
+        await self.client.aclose()
+        self.assertIsNone(self.client._live)
+        await self.client.status()
+        self.assertEqual(self.connections, 2)
 
     async def test_confirmed_mode_group_keys(self):
         for key, command in (("Advanced Surround", "0100SR"),

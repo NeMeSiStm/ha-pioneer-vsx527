@@ -112,9 +112,20 @@ class _Session:
             muted == "0" if muted else None,
         )
 
+    async def aclose(self):
+        self.writer.close()
+        with suppress(OSError):
+            await self.writer.wait_closed()
+
 
 class Receiver:
-    """Serialize polling and controls. Never repeat a relative volume command."""
+    """Serialize polling and controls over one kept-open connection.
+
+    The VSX-527 allows a single control connection on port 8102, and
+    reconnecting on every poll is suspected to upset its network module, so
+    one connection stays open and is reused. Never repeat a relative volume
+    command.
+    """
 
     def __init__(self, host, port=DEFAULT_PORT, boot_grace=BOOT_GRACE):
         self.host = host
@@ -124,6 +135,7 @@ class Receiver:
         self._back_since = None
         self._lock = asyncio.Lock()
         self._slider_request = 0
+        self._live = None
 
     async def _reachable(self):
         """A refused connection also proves that the host is on the network."""
@@ -160,38 +172,56 @@ class Receiver:
             self._away = True
             self._back_since = None
 
+    async def _open(self):
+        """Open one control connection, retrying a port the AVR just freed."""
+        for attempt in range(2):
+            try:
+                reader, writer = await asyncio.wait_for(
+                    asyncio.open_connection(self.host, self.port), timeout=3
+                )
+                return _Session(reader, writer)
+            except OSError as err:
+                if attempt:
+                    await self._note_outage(err)
+                    raise
+                await asyncio.sleep(0.3)
+
+    async def _drop(self, err):
+        """Forget a broken connection so the next call opens a fresh one."""
+        session, self._live = self._live, None
+        if session is not None:
+            await session.aclose()
+        await self._note_outage(err)
+
     @asynccontextmanager
-    async def _session(self):
+    async def _connect(self):
+        """Hand out the one kept-open connection, reconnecting only when needed."""
         async with self._lock, asyncio.timeout(25):
             await self._wait_for_boot()
-            # A recently closed session can briefly occupy the AVR's TCP port.
-            for attempt in range(2):
-                try:
-                    reader, writer = await asyncio.wait_for(
-                        asyncio.open_connection(self.host, self.port), timeout=3
-                    )
-                    break
-                except OSError as err:
-                    if attempt:
-                        await self._note_outage(err)
-                        raise
-                    await asyncio.sleep(0.3)
+            if self._live is None:
+                self._live = await self._open()
             try:
-                yield _Session(reader, writer)
-            finally:
-                writer.close()
-                with suppress(OSError):
-                    await writer.wait_closed()
+                yield self._live
+            except OSError as err:
+                await self._drop(err)
+                raise
+
+    async def aclose(self):
+        """Close the kept-open connection, e.g. when the integration unloads."""
+        async with self._lock:
+            session, self._live = self._live, None
+            if session is not None:
+                await session.aclose()
 
     async def status(self):
-        async with self._session() as session:
+        async with self._connect() as session:
             return await session.read()
 
     async def press(self, key):
         """Only send predefined keys appropriate for the actual input."""
         from .controls import keys_for
 
-        async with self._session() as session:
+        async with self._connect() as session:
             state = await session.read()
             keys = keys_for(state.source)
             if not state.power or key not in keys:
@@ -205,19 +235,26 @@ class Receiver:
             return state
 
     async def power(self, on):
-        async with self._session() as session:
-            if await session.power() != on:
-                await session.send("PO" if on else "PF")
-                for _ in range(8):
-                    await asyncio.sleep(0.8)
-                    if await session.power() == on:
-                        break
-                else:
-                    raise ReceiverError("Power change not confirmed")
-            return await session.read()
+        async with self._connect() as session:
+            if await session.power() == on:
+                return await session.read()
+            await session.send("PO" if on else "PF")
+            for _ in range(8):
+                await asyncio.sleep(0.8)
+                try:
+                    here = await session.power()
+                except OSError:
+                    if on:
+                        raise
+                    # Entering standby can drop the link; that confirms "off".
+                    await self._drop(ConnectionError("standby closed the link"))
+                    return Status(False)
+                if here == on:
+                    return await session.read()
+            raise ReceiverError("Power change not confirmed")
 
     async def _change(self, command, confirmed):
-        async with self._session() as session:
+        async with self._connect() as session:
             if not await session.power():
                 raise ReceiverError("Receiver reports standby")
             await session.send(command)
@@ -251,7 +288,7 @@ class Receiver:
         return await self._volume(up=up)
 
     async def _volume(self, *, target=None, request=None, up=None):
-        async with self._session() as session:
+        async with self._connect() as session:
             state = await session.read()
             if not state.power:
                 raise ReceiverError("Receiver reports standby")
